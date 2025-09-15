@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Professional Screen Recorder</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            color: #333;
+        }
+        .container {
+            background-color: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            width: 90%;
+            max-width: 600px;
+        }
+        
+        /* Checkbox "I'm not a robot" Styles */
+        #verify-container h2 {
+            margin-top: 0;
+        }
+        #checkbox-captcha {
+            border: 1px solid #ddd;
+            padding: 15px 20px;
+            border-radius: 8px;
+            display: inline-flex; /* Use inline-flex for better alignment */
+            align-items: center;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            margin-top: 20px;
+        }
+        #checkbox-captcha:hover {
+            background-color: #eaf5ff;
+        }
+        .checkbox {
+            width: 28px;
+            height: 28px;
+            border: 2px solid #ccc;
+            border-radius: 4px;
+            margin-right: 15px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            color: #28a745; /* Green checkmark color */
+            transition: all 0.2s;
+        }
+        .checkbox-label {
+            font-size: 16px;
+        }
+
+        /* Recorder Styles */
+        #recorder-container {
+            display: none; /* Initially hidden */
+        }
+        video {
+            width: 100%;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            background-color: #000;
+            margin-bottom: 20px;
+        }
+        button, a.button {
+            display: inline-block;
+            padding: 12px 25px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            text-decoration: none;
+            color: white;
+            transition: background-color 0.3s, transform 0.2s;
+        }
+        button:hover, a.button:hover {
+            transform: translateY(-2px); /* Slight lift effect on hover */
+        }
+        #stopButton { background-color: #dc3545; }
+        #downloadLink { background-color: #28a745; }
+
+        /* Status message and loader */
+        #status-message {
+            margin-top: 20px;
+            color: #555;
+            font-weight: 500;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto 0 auto;
+            display: none; /* Initially hidden */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="verify-container">
+            <h2>Screen Recording Starts After Verification</h2>
+            <p>Please confirm you are not a robot to proceed.</p>
+            <div id="checkbox-captcha" title="Click to verify and start">
+                <div class="checkbox" id="the-checkbox"></div>
+                <span class="checkbox-label">I'm not a robot</span>
+            </div>
+            <p id="verify-status" style="color: #dc3545; margin-top: 15px;"></p>
+        </div>
+
+        <div id="recorder-container">
+            <h1>Recording in Progress...</h1>
+            <video id="preview" autoplay muted></video>
+            <button id="stopButton">Stop Recording</button>
+            <div class="loader" id="loader"></div>
+            <p id="status-message"></p>
+            <a id="downloadLink" class="button" style="display: none;">Download Recording</a>
+        </div>
+    </div>
+
+    <script>
+        // === Get All HTML Elements ===
+        const verifyContainer = document.getElementById('verify-container');
+        const checkboxCaptcha = document.getElementById('checkbox-captcha');
+        const theCheckbox = document.getElementById('the-checkbox');
+        const verifyStatus = document.getElementById('verify-status');
+        
+        const recorderContainer = document.getElementById('recorder-container');
+        const stopButton = document.getElementById('stopButton');
+        const previewVideo = document.getElementById('preview');
+        const downloadLink = document.getElementById('downloadLink');
+        const statusMessage = document.getElementById('status-message');
+        const loader = document.getElementById('loader');
+
+        // === Global Variables for Recording ===
+        let mediaRecorder;
+        let recordedChunks = [];
+        let screenStream;
+        
+        // === Main Function to Start Recording ===
+        const startRecording = async () => {
+            try {
+                // 1. Request screen and audio access from the user
+                screenStream = await navigator.mediaDevices.getDisplayMedia({ 
+                    video: { mediaSource: "screen" }, 
+                    audio: true 
+                });
+                
+                // 2. Switch the view from verification to the recorder
+                verifyContainer.style.display = 'none';
+                recorderContainer.style.display = 'block';
+
+                // 3. Show the live screen preview in the <video> element
+                previewVideo.srcObject = screenStream;
+
+                // 4. Create a new MediaRecorder instance
+                mediaRecorder = new MediaRecorder(screenStream);
+
+                // 5. When data is available (during recording), add it to our array
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        recordedChunks.push(event.data);
+                    }
+                };
+
+                // 6. When recording is stopped, create the video file
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    
+                    // Show download link and hide processing messages
+                    downloadLink.href = url;
+                    downloadLink.download = 'recording-' + new Date().getTime() + '.webm';
+                    downloadLink.style.display = 'inline-block';
+                    statusMessage.innerText = 'Your recording is ready!';
+                    loader.style.display = 'none';
+                };
+
+                // 7. Start the recording
+                mediaRecorder.start();
+
+            } catch (error) {
+                // If user denies permission, show an error message
+                console.error("Permission Denied:", error);
+                verifyStatus.innerText = "Permission was denied. Please refresh and allow access to record.";
+                theCheckbox.innerHTML = ''; // Reset checkbox
+            }
+        };
+        
+        // === Event Listener for Checkbox Click ===
+        checkboxCaptcha.addEventListener('click', () => {
+            theCheckbox.innerHTML = '✔';
+            verifyStatus.innerText = "Verified! Starting recorder...";
+            
+            // Start recording after a short delay
+            setTimeout(startRecording, 500);
+        });
+
+        // === Event Listener for Stop Button Click ===
+        stopButton.addEventListener('click', () => {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                stopButton.style.display = 'none'; // Hide the stop button
+                statusMessage.innerText = 'Processing video... Please wait.';
+                loader.style.display = 'block'; // Show the loader
+            }
+        });
+    </script>
+
+</body>
+</html>
